@@ -2,6 +2,90 @@
 title: 並列性制御
 ---
 
+## 用語
+
+- **競合状態** 複数のスレッドが動作する際に、タイミングによってその結果が異なってしまうこと
+- **クリティカルセクション(CS)** 共有データへのアクセスを伴う部分。同時にスレッドがアクセスすることによって、競合状態が起きうる。
+- **相互排除** 複数のプログラムが、同時にCSに入らない仕組みのこと
+
+## Dekkerのアルゴリズム
+
+基本は`wantp`,`wantq`で自分のみがCSには入れないようにするが、
+もし同時に`wantp=wantq=true`となった場合、優先権`turn`を用いて管理を行う。
+優先権を持っていない方は、一旦自分の要求`want~`を下げて、相手の処理が終わるまで待つ。
+
+```c
+// 初期状態
+bool wantp = false;
+bool wantq = false;
+int turn = 0;
+
+// スレッドP
+while(true){
+    NS;
+    wantp = true;
+    while(wantq){
+        if(turn == 1){
+            wantp = false;
+            while(turn == 1) ;
+            wantp = true;
+        }
+    }
+    CS;
+    turn = 1;
+    wantp = false;
+}
+
+// スレッドQ
+while(true){
+    NS;
+    wantq = true;
+    while(wantp){
+        if(turn == 0){
+            wantq = false;
+            while(turn == 0) ;
+            wantq = true;
+        }
+    }
+    CS;
+    turn = 0;
+    wantq = false;
+}
+```
+
+## Patersonのアルゴリズム
+
+Dekkerのアルゴリズムと同様に、基本は`wantp`と`wantq`で
+CSに入るスレッドを制御する。ただし、両方`wantp=wantq=true`となった場合に
+最後に入ったスレッドを番号`last`で識別して、優先順位をつけている。
+
+```c
+// 初期状態の決定
+bool wantp = false;
+bool wantq = false;
+int last = 0;
+
+// スレッドP
+while(true){
+    NC;
+    wantp = true;
+    last = 0;
+    while(wantq && last == 0) ;
+    CS;
+    wantp = false;
+}
+
+// スレッドQ
+while(true){
+    NC;
+    wantq = true;
+    last = 1;
+    while(wantp && last == 1) ;
+    CS;
+    wantq = false;
+}
+```
+
 ## semapho(セマフォ)
 
 利用できる数を制御する仕組みを抽象化したもの。atomicに数が増減出来るカウンタと、そのカウンタが0より減る時は待機する機能を持っている。  

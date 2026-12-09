@@ -2,7 +2,15 @@ import { Root } from "hast"
 import { GlobalConfiguration } from "../../cfg"
 import { getDate } from "../../components/Date"
 import { escapeHTML } from "../../util/escape"
-import { FilePath, FullSlug, SimpleSlug, joinSegments, simplifySlug } from "../../util/path"
+import {
+  FilePath,
+  FullSlug,
+  SimpleSlug,
+  isRelativeURL,
+  joinSegments,
+  simplifySlug,
+} from "../../util/path"
+import path from "path"
 import { QuartzEmitterPlugin } from "../types"
 import { toHtml } from "hast-util-to-html"
 import { write } from "./helpers"
@@ -99,10 +107,21 @@ export const ContentIndex: QuartzEmitterPlugin<Partial<Options>> = (opts) => {
     async *emit(ctx, content) {
       const cfg = ctx.cfg.configuration
       const linkIndex: ContentIndexMap = new Map()
+      const aliasTargets = new Map<SimpleSlug, Set<SimpleSlug>>()
       for (const [tree, file] of content) {
         const slug = file.data.slug!
         const date = getDate(ctx.cfg.configuration, file.data) ?? new Date()
         if (opts?.includeEmptyFiles || (file.data.text && file.data.text !== "")) {
+          const target = simplifySlug(slug)
+          for (const alias of file.data.aliases ?? []) {
+            const resolved = isRelativeURL(alias)
+              ? (path.posix.normalize(path.posix.join(target, "..", alias)) as FullSlug)
+              : alias
+            const aliasSlug = simplifySlug(resolved)
+            const targets = aliasTargets.get(aliasSlug) ?? new Set<SimpleSlug>()
+            targets.add(target)
+            aliasTargets.set(aliasSlug, targets)
+          }
           linkIndex.set(slug, {
             slug,
             filePath: file.data.relativePath!,
@@ -117,6 +136,19 @@ export const ContentIndex: QuartzEmitterPlugin<Partial<Options>> = (opts) => {
             description: file.data.description ?? "",
           })
         }
+      }
+
+      // Redirect aliases to their actual pages in the graph's link data.
+      const canonicalSlugs = new Set(Array.from(linkIndex.keys(), simplifySlug))
+      for (const details of linkIndex.values()) {
+        details.links = [
+          ...new Set(
+            details.links.map((link) => {
+              const targets = aliasTargets.get(link)
+              return !canonicalSlugs.has(link) && targets?.size === 1 ? [...targets][0] : link
+            }),
+          ),
+        ]
       }
 
       if (opts?.enableSiteMap) {

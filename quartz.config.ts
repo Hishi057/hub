@@ -75,7 +75,12 @@ const config: QuartzConfig = {
       Plugin.TableOfContents(),
       Plugin.CrawlLinks({ markdownLinkResolution: "shortest" }),
       Plugin.Description(),
-      Plugin.Latex({ renderEngine: "katex" }),
+      Plugin.Latex({
+        renderEngine: "katex",
+        katexOptions: {
+          strict: (code) => (code === "newLineInDisplayMode" ? "ignore" : "warn"),
+        },
+      }),
     ],
     filters: [Plugin.RemoveDrafts()],
     emitters: [

@@ -6,6 +6,22 @@
 
 `npx quartz build --serve` でローカルサーバー起動
 
+### 記事へのリンク
+
+- 通常の記事は `[[dsm.md|生成AI]]` のように書く。`|` の右側は表示する文字。
+- フォルダの `index.md` を短い名前で参照するには、そのファイルの先頭に別名を追加する。
+
+  ```yaml
+  ---
+  title: 拡散モデル
+  aliases:
+    - diffusion_model
+  ---
+  ```
+
+  これで `[[diffusion_model|拡散モデル]]` と書ける。
+- 同じファイル名や別名が重複する場合は、`[[notes/conputerscience/diffusion_model|拡散モデル]]` のように `content` からのパスを書く。パスの大文字・小文字は実際の名前に合わせる。
+
 ## プロンプト (tex文字起こし用)
 
 画像の番号を振った数式を文字起こしして

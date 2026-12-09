@@ -19,6 +19,7 @@ import { Group as TweenGroup, Tween as Tweened } from "@tweenjs/tween.js"
 import { registerEscapeHandler, removeAllChildren } from "./util"
 import { FullSlug, SimpleSlug, getFullSlug, resolveRelative, simplifySlug } from "../../util/path"
 import { D3Config } from "../Graph"
+import { addFolderLinks, isNotesGraphPage } from "./graphFolderLinks"
 
 type GraphicsInfo = {
   color: string
@@ -83,20 +84,22 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
     linkDistance,
     fontSize,
     opacityScale,
-    removeTags,
-    showTags,
     focusOnHover,
     enableRadial,
   } = JSON.parse(graph.dataset["cfg"]!) as D3Config
 
+  const entries = Object.entries<ContentDetails>(await fetchData).filter(([key]) =>
+    isNotesGraphPage(key as FullSlug),
+  )
+  const folderSlugs = new Set(
+    entries
+      .filter(([key]) => key === "index" || key.endsWith("/index"))
+      .map(([key]) => simplifySlug(key as FullSlug)),
+  )
   const data: Map<SimpleSlug, ContentDetails> = new Map(
-    Object.entries<ContentDetails>(await fetchData).map(([k, v]) => [
-      simplifySlug(k as FullSlug),
-      v,
-    ]),
+    entries.map(([k, v]) => [simplifySlug(k as FullSlug), v]),
   )
   const links: SimpleLinkData[] = []
-  const tags: SimpleSlug[] = []
   const validLinks = new Set(data.keys())
 
   const tweens = new Map<string, TweenNode>()
@@ -108,22 +111,15 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
         links.push({ source: source, target: dest })
       }
     }
-
-    if (showTags) {
-      const localTags = details.tags
-        .filter((tag) => !removeTags.includes(tag))
-        .map((tag) => simplifySlug(("tags/" + tag) as FullSlug))
-
-      tags.push(...localTags.filter((tag) => !tags.includes(tag)))
-
-      for (const tag of localTags) {
-        links.push({ source: source, target: tag })
-      }
-    }
   }
 
+  addFolderLinks(
+    entries.map(([slug]) => slug as FullSlug),
+    links,
+  )
+
   const neighbourhood = new Set<SimpleSlug>()
-  const wl: (SimpleSlug | "__SENTINEL")[] = [slug, "__SENTINEL"]
+  const wl: (SimpleSlug | "__SENTINEL")[] = validLinks.has(slug) ? [slug, "__SENTINEL"] : []
   if (depth >= 0) {
     while (depth >= 0 && wl.length > 0) {
       // compute neighbours
@@ -140,7 +136,6 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
     }
   } else {
     validLinks.forEach((id) => neighbourhood.add(id))
-    if (showTags) tags.forEach((tag) => neighbourhood.add(tag))
   }
 
   const nodes = [...neighbourhood].map((url) => {
@@ -196,7 +191,9 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
   // calculate color
   const color = (d: NodeData) => {
     const isCurrent = d.id === slug
-    if (isCurrent) {
+    if (folderSlugs.has(d.id)) {
+      return "#a46bc5"
+    } else if (isCurrent) {
       return computedStyleMap["--secondary"]
     } else if (visited.has(d.id) || d.id.startsWith("tags/")) {
       return computedStyleMap["--tertiary"]
@@ -417,6 +414,8 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
 
     if (isTagNode) {
       gfx.stroke({ width: 2, color: computedStyleMap["--tertiary"] })
+    } else if (folderSlugs.has(nodeId) && nodeId === slug) {
+      gfx.stroke({ width: 2, color: computedStyleMap["--secondary"] })
     }
 
     nodesContainer.addChild(gfx)
